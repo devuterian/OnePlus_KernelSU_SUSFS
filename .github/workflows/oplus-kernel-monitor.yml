@@ -1,8 +1,7 @@
 name: OnePlusOSS Kernel Monitor
 
 on:
-  schedule:
-    - cron: '0 */12 * * *' # Execute every 12 Hrs
+  # Manual only: this fork does not need the upstream notification schedule.
   workflow_dispatch:
 
 jobs:
@@ -11,7 +10,6 @@ jobs:
     permissions:
       contents: write
       issues: write
-      actions: write
 
     env:
       ORG: "OnePlusOSS"
@@ -324,13 +322,18 @@ jobs:
           [ ! -z "$UPDATED_BRANCHES" ] && FINAL_LOG+="### 🔄 Updated Branches\n$UPDATED_BRANCHES\n"
           [ ! -z "$DELETED_ITEMS" ] && FINAL_LOG+="### 🗑️ Deleted Items\n$DELETED_ITEMS\n"
           
-          echo "log_content<<EOF" >> $GITHUB_OUTPUT
-          echo -e "$FINAL_LOG" >> $GITHUB_OUTPUT
-          echo "EOF" >> $GITHUB_OUTPUT
+          printf '%b\n' "$FINAL_LOG" > "$RUNNER_TEMP/kernel-changes.md"
+
+      - name: Summarize changes without publishing when Issues are disabled
+        if: github.event.repository.has_issues != true
+        run: |
+          echo 'Issues are disabled. No notification or status branch update was published.' >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/kernel-changes.md" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Manage Notification Issue
-        if: steps.scanner.outputs.changes_found == 'true'
+        if: github.event.repository.has_issues == true && steps.scanner.outputs.changes_found == 'true'
         run: |
+          LOG_CONTENT=$(cat "$RUNNER_TEMP/kernel-changes.md")
           gh label create "notification" --color "BFD4F2" --repo ${{ github.repository }} --force || true
           DATE_TITLE="Kernel Updates - $(date +'%Y-%m-%d')"
           ISSUE_NUMBER=$(gh issue list --repo ${{ github.repository }} --label "notification" --state "open" --search "$DATE_TITLE" --json number --jq '.[0].number')
@@ -343,15 +346,15 @@ jobs:
           fi
           
           if [ -z "$ISSUE_NUMBER" ]; then
-            BODY=$(printf "Hi $TARGET,\n\nTracker for today.\n\n${{ steps.scanner.outputs.log_content }}\n\n---\n🔗 [View Action Summary]($RUN_URL)")
+            BODY=$(printf "Hi $TARGET,\n\nTracker for today.\n\n%s\n\n---\n🔗 [View Action Summary]($RUN_URL)" "$LOG_CONTENT")
             gh issue create --repo ${{ github.repository }} --title "$DATE_TITLE" --body "$BODY" --label "notification"
           else
-            BODY=$(printf "### 🔄 New Activity Detected ($(date -u +'%H:%M') UTC)\n\n${{ steps.scanner.outputs.log_content }}\n\n---\n🔗 [View Action Summary]($RUN_URL)")
+            BODY=$(printf "### 🔄 New Activity Detected ($(date -u +'%H:%M') UTC)\n\n%s\n\n---\n🔗 [View Action Summary]($RUN_URL)" "$LOG_CONTENT")
             gh issue comment $ISSUE_NUMBER --repo ${{ github.repository }} --body "$BODY"
           fi
 
       - name: Update Status Branch README
-        if: success()
+        if: success() && github.event.repository.has_issues == true
         run: |
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"

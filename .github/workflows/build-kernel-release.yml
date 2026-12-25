@@ -896,22 +896,22 @@ jobs:
           skip-decompress: true
 
       - name: Download KSUN Manager
-        uses: nullptr-t-oss/composite_actions/fetch_ksu_manager@main
+        uses: nullptr-t-oss/composite_actions/fetch_ksu_manager@f3dc3e69c6a9f734ddf800224bb7396af3f3771d
         if: ${{ fromJSON(needs.set-op-model.outputs.ksu_options_normalized)[0].type  == 'KSUN' }}
         with:
           ksu-type: ksun
           dist-dir: ./downloaded-artifacts
+          github-token: ${{ github.token }}
           commit-hash: ${{ needs.set-op-model.outputs.ksu_resolved_hash }}
-          github-token: ${{ inputs.github_token }}
 
       - name: Download KSU Manager
-        uses: nullptr-t-oss/composite_actions/fetch_ksu_manager@main
+        uses: nullptr-t-oss/composite_actions/fetch_ksu_manager@f3dc3e69c6a9f734ddf800224bb7396af3f3771d
         if: ${{ fromJSON(needs.set-op-model.outputs.ksu_options_normalized)[0].type  == 'KSU' }}
         with:
           ksu-type: ksu
           dist-dir: ./downloaded-artifacts
+          github-token: ${{ github.token }}
           commit-hash: ${{ needs.set-op-model.outputs.ksu_resolved_hash }}
-          github-token: ${{ inputs.github_token }}
 
       - name: 📝 Generate Device List and Final Release Notes
         id: generate-notes
